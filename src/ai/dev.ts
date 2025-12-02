@@ -1,1 +1,5 @@
-// Flows will be imported for their side effects in this file.
+import { config } from 'dotenv';
+config();
+
+import '@/ai/flows/intelligent-push-notifications.ts';
+import '@/ai/flows/automated-task-suggestion.ts';
