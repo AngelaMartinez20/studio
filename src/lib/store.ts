@@ -1,7 +1,7 @@
 "use client";
 
 import { db as firestoreDB } from './firebase';
-import { collection, doc, getDocs, onSnapshot, setDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { collection, doc, onSnapshot, setDoc, deleteDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import type { Task } from '@/types';
 
 const DB_NAME = 'TareasPWA';
@@ -44,6 +44,17 @@ const getStore = (storeName: string, mode: IDBTransactionMode) => {
   return tx.objectStore(storeName);
 };
 
+// Remove undefined values from an object
+const cleanupObject = (obj: any) => {
+    const newObj: any = {};
+    for (const key in obj) {
+        if (obj[key] !== undefined) {
+            newObj[key] = obj[key];
+        }
+    }
+    return newObj;
+}
+
 // Local DB operations
 const getLocalTasks = (): Promise<Task[]> => {
     return new Promise((resolve) => {
@@ -85,7 +96,9 @@ export const syncPendingTasks = async (): Promise<boolean> => {
                 if (op.type === 'add' || op.type === 'update') {
                     const task = op.payload as Task;
                     const docRef = doc(firestoreDB, TASK_STORE, task.id);
-                    batch.set(docRef, { ...task, isPendingSync: false });
+                    const { id, ...taskData } = task;
+                    const cleanedTask = cleanupObject({ ...taskData, isPendingSync: false });
+                    batch.set(docRef, cleanedTask);
                 } else if (op.type === 'delete') {
                     const taskId = op.payload as string;
                     const docRef = doc(firestoreDB, TASK_STORE, taskId);
@@ -124,7 +137,8 @@ export const addTask = async (task: Omit<Task, 'id'>, isOnline: boolean): Promis
   store.put(newTask);
 
   if (isOnline) {
-    await setDoc(doc(firestoreDB, TASK_STORE, id), { ...task, createdAt: serverTimestamp() });
+    const cleanedTask = cleanupObject({ ...task, createdAt: serverTimestamp() });
+    await setDoc(doc(firestoreDB, TASK_STORE, id), cleanedTask);
     newTask.isPendingSync = false;
     getStore(TASK_STORE, 'readwrite').put(newTask);
   } else {
@@ -141,7 +155,9 @@ export const updateTask = async (task: Task, isOnline: boolean): Promise<void> =
 
   if (isOnline) {
     const docRef = doc(firestoreDB, TASK_STORE, task.id);
-    await setDoc(docRef, task, { merge: true });
+    const { id, ...taskData } = task;
+    const cleanedTask = cleanupObject(taskData);
+    await setDoc(docRef, cleanedTask, { merge: true });
     task.isPendingSync = false;
     getStore(TASK_STORE, 'readwrite').put(task);
   } else {
